@@ -189,7 +189,7 @@ document.addEventListener('change',e=>{if(e.target.dataset.ch!==undefined){const
 
 /* ---------- движение ---------- */
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
-let io,stopPearls,stopStrands;
+let io,stopPearls,stopLiquid;
 function motion(keep){
  io?.disconnect();stopPearls?.();stopPearls=null;
  const els=[...document.querySelectorAll('#app section h2,blockquote,.sign-w,.way li,.price>div,.others li,.own li,.brow')];
@@ -199,7 +199,7 @@ function motion(keep){
   io=new IntersectionObserver(x=>x.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.18});
   els.forEach(e=>io.observe(e))}
  const c=$('#pearls');if(c)stopPearls=pearls(c);
- stopStrands?.();stopStrands=strands();
+ stopLiquid?.();stopLiquid=liquid();
  heroMove()}
 /* обложка: свет идёт за курсором, название и портрет расходятся при прокрутке */
 let hx=0,hy=0,tx=0,ty=0,hr=0;
@@ -211,29 +211,56 @@ const wake=()=>{if(!hr)hr=requestAnimationFrame(heroMove)};
 addEventListener('scroll',wake,{passive:true});
 addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||!$('.hero'))return;tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5;wake()},{passive:true});
 
-/* фон тёмных блоков: поле тонких волосков, как в брови. По нему проходит волна, волоски отклоняются от курсора */
-function strands(){
- const L=[...document.querySelectorAll('#app .hero,#app .way-s,#app footer')].map(h=>{const cv=document.createElement('canvas');cv.className='strands';cv.setAttribute('aria-hidden','true');h.prepend(cv);return{cv,g:cv.getContext('2d'),see:false,w:0,h:0,k:h.matches('.hero')?.1:.055}});
- if(!L.length)return()=>{};
- const dpr=Math.min(devicePixelRatio||1,2),N=7;let raf=0,last=0,px=-999,py=-999,ex=-999,ey=-999,pow=0,to=0;
- const paint=(l,T)=>{const w=l.cv.clientWidth,h=l.cv.clientHeight,g=l.g;if(w!==l.w||h!==l.h){l.w=w;l.h=h;l.cv.width=w*dpr;l.cv.height=h*dpr}
-  const b=l.cv.getBoundingClientRect(),mx=ex-b.left,my=ey-b.top,st=w<700?22:27,B=Array.from({length:N},()=>new Path2D());
-  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);g.lineCap='round';g.lineWidth=1;
-  for(let r=0,y=st/2;y<h+st;y+=st*.8,r++)for(let x=(r%2)*st/2;x<w+st;x+=st){
-   const u=x/w,wave=Math.sin(x*.0042+y*.0031-T*.55+Math.sin(y*.004+T*.2)),v=.5+.5*wave;
-   let an=-1.15+u*1.25+wave*.3+Math.sin(x*.009-y*.006+T*.3)*.12,al=.12+.88*v*v*v;
-   const dx=x-mx,dy=y-my,d=Math.hypot(dx,dy);if(d<230&&pow>.01){const f=(1-d/230)**2*pow;let q=Math.atan2(dy,dx)-an;q=Math.atan2(Math.sin(q),Math.cos(q));an+=q*f;al=Math.min(1,al+f*.7)}
-   const len=st*(.5+.42*v),c=Math.cos(an)*len,s=Math.sin(an)*len,p=B[Math.min(N-1,al*N|0)];
-   p.moveTo(x-c/2,y-s/2);p.quadraticCurveTo(x+s*.14,y-c*.14,x+c/2,y+s/2)}
-  B.forEach((p,k)=>{g.strokeStyle=`rgba(226,128,136,${(.07+k*l.k).toFixed(3)})`;g.stroke(p)})};
- const time=()=>calm.matches?4:performance.now()/1000;
- const loop=n=>{raf=0;if(n-last>15){last=n;ex+=(px-ex)*.09;ey+=(py-ey)*.09;pow+=(to-pow)*.05;L.forEach(l=>l.see&&paint(l,time()))}go()};
- const go=()=>{if(!raf&&!calm.matches&&L.some(l=>l.see))raf=requestAnimationFrame(loop)};
- const o=new IntersectionObserver(x=>{x.forEach(e=>{const l=L.find(l=>l.cv===e.target);l.see=e.isIntersecting;if(l.see){paint(l,time());l.cv.classList.add('on')}});go()});
- L.forEach(l=>o.observe(l.cv));
- const mv=e=>{if(e.pointerType!=='mouse')return;px=e.clientX;py=e.clientY;if(pow<.02){ex=px;ey=py}to=1},lv=()=>{to=0},rs=()=>L.forEach(l=>l.see&&paint(l,time()));
- addEventListener('pointermove',mv,{passive:true});document.documentElement.addEventListener('pointerleave',lv);addEventListener('resize',rs);
- return()=>{o.disconnect();cancelAnimationFrame(raf);L.forEach(l=>l.see=false);removeEventListener('pointermove',mv);document.documentElement.removeEventListener('pointerleave',lv);removeEventListener('resize',rs)}}
+/* фон тёмных блоков: жидкий цвет. Настоящий расчёт жидкости на видеокарте: четыре цветных источника и два тёмных плавают сами, курсор её разгоняет.
+   Если видеокарта не умеет, остаётся обычный винный фон */
+const FS={
+ adv:'uniform sampler2D v,s;uniform float dt,k,asp;void main(){o=texture(s,uv-dt*texture(v,uv).xy/vec2(asp,1.))/(1.+k*dt);}',
+ splat:'uniform sampler2D s;uniform vec2 p;uniform vec4 c;uniform float r,asp;void main(){vec2 d=uv-p;d.x*=asp;o=texture(s,uv)+c*exp(-dot(d,d)/r);}',
+ curl:'uniform sampler2D v;uniform vec2 t;void main(){float l=texture(v,uv-vec2(t.x,0)).y,r=texture(v,uv+vec2(t.x,0)).y,b=texture(v,uv-vec2(0,t.y)).x,u=texture(v,uv+vec2(0,t.y)).x;o=vec4(.5*(r-l-u+b),0,0,1);}',
+ vort:'uniform sampler2D v,c;uniform vec2 t;uniform float dt;void main(){float l=texture(c,uv-vec2(t.x,0)).x,r=texture(c,uv+vec2(t.x,0)).x,b=texture(c,uv-vec2(0,t.y)).x,u=texture(c,uv+vec2(0,t.y)).x,m=texture(c,uv).x;vec2 f=.5*vec2(abs(u)-abs(b),abs(r)-abs(l));f/=length(f)+1e-5;f*=11.*m*vec2(1,-1);o=vec4(texture(v,uv).xy+f*dt,0,1);}',
+ div:'uniform sampler2D v;uniform vec2 t;void main(){float l=texture(v,uv-vec2(t.x,0)).x,r=texture(v,uv+vec2(t.x,0)).x,b=texture(v,uv-vec2(0,t.y)).y,u=texture(v,uv+vec2(0,t.y)).y;vec2 c=texture(v,uv).xy;if(uv.x<t.x)l=-c.x;if(uv.x>1.-t.x)r=-c.x;if(uv.y<t.y)b=-c.y;if(uv.y>1.-t.y)u=-c.y;o=vec4(.5*(r-l+u-b),0,0,1);}',
+ prs:'uniform sampler2D p,d;uniform vec2 t;void main(){o=vec4((texture(p,uv-vec2(t.x,0)).x+texture(p,uv+vec2(t.x,0)).x+texture(p,uv-vec2(0,t.y)).x+texture(p,uv+vec2(0,t.y)).x-texture(d,uv).x)*.25,0,0,1);}',
+ grad:'uniform sampler2D p,v;uniform vec2 t;void main(){o=vec4(texture(v,uv).xy-.5*vec2(texture(p,uv+vec2(t.x,0)).x-texture(p,uv-vec2(t.x,0)).x,texture(p,uv+vec2(0,t.y)).x-texture(p,uv-vec2(0,t.y)).x),0,1);}',
+ show:'uniform sampler2D s;uniform float g;void main(){vec4 q=texture(s,uv);vec3 c=q.rgb;float k=1.-exp(-q.a*1.5);c=c/(1.+max(c.r,max(c.g,c.b)))*g;float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;c=c*(1.-k*.88)+vec3(.045,.004,.014)*k;c=max(c+n/160.,0.);o=vec4(c,max(k*.9,max(c.r,max(c.g,c.b))*.75));}'};
+const INK=[[.6,.04,.12],[.82,.25,.36],[.36,.03,.2],[.56,.24,.19]].map(c=>[...c,0]).concat([[0,0,0,1.15],[0,0,0,.95]]);
+function liquid(){
+ const all=[...document.querySelectorAll('#app .hero,#app .way-s')].map(pool);
+ return()=>all.forEach(f=>f());
+}
+function pool(host){
+ const cv=document.createElement('canvas');cv.className='liquid';cv.setAttribute('aria-hidden','true');host.prepend(cv);
+ const g=cv.getContext('webgl2',{alpha:true,antialias:false,depth:false,powerPreference:'low-power'});
+ if(!g||!(g.getExtension('EXT_color_buffer_float')||g.getExtension('EXT_color_buffer_half_float'))){cv.remove();return()=>{}}
+ const sh=(t,s)=>{const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))console.error(g.getShaderInfoLog(x));return x};
+ const vs=sh(g.VERTEX_SHADER,'#version 300 es\nin vec2 a;out vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0,1);}'),P={};
+ for(const k in FS){const p=g.createProgram();g.attachShader(p,vs);g.attachShader(p,sh(g.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;precision highp sampler2D;in vec2 uv;out vec4 o;'+FS[k]));g.bindAttribLocation(p,0,'a');g.linkProgram(p);const u={};for(let i=g.getProgramParameter(p,g.ACTIVE_UNIFORMS);i--;){const n=g.getActiveUniform(p,i).name;u[n]=g.getUniformLocation(p,n)}P[k]={p,u}}
+ g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
+ const tex=(w,h)=>{const t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);for(const[k,v]of[[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,k,v);g.texImage2D(g.TEXTURE_2D,0,g.RGBA16F,w,h,0,g.RGBA,g.HALF_FLOAT,null);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);return{t,f,w,h}};
+ const pair=(w,h)=>({a:tex(w,h),b:tex(w,h),flip(){[this.a,this.b]=[this.b,this.a]}});
+ const run=(k,out,o)=>{const{p,u}=P[k];g.useProgram(p);let n=0;for(const q in o){const v=o[q];if(v.t){g.activeTexture(g.TEXTURE0+n);g.bindTexture(g.TEXTURE_2D,v.t);g.uniform1i(u[q],n++)}else if(v.length===2)g.uniform2f(u[q],...v);else if(v.length===4)g.uniform4f(u[q],...v);else g.uniform1f(u[q],v)}
+  g.bindFramebuffer(g.FRAMEBUFFER,out?out.f:null);g.viewport(0,0,out?out.w:cv.width,out?out.h:cv.height);g.drawArrays(g.TRIANGLES,0,3)};
+ let V,D,Q,C,X,asp,W=0,H=0,T=Math.random()*40+20,raf=0,last=0,see=false,dead=false,ptr=null;
+ const splat=(p,f,c,r)=>{run('splat',V.b,{s:V.a,p,c:[f[0],f[1],0,0],r,asp});V.flip();if(c){run('splat',D.b,{s:D.a,p,c,r:r*1.5,asp});D.flip()}};
+ const at=(i,t)=>{const s=.16+i*.027,f=i*1.9;return[.5+.46*Math.sin(t*s+f)*Math.cos(t*.07+i),.5+.42*Math.sin(t*s*1.31+f*1.7)]};
+ const step=dt=>{T+=dt;const t=[1/V.a.w,1/V.a.h];
+  INK.forEach((c,i)=>{const p=at(i,T),q=at(i,T-.05),k=dt*9;splat(p,[(p[0]-q[0])*asp/.05*k,(p[1]-q[1])/.05*k],c.map(x=>x*dt*1.05),.014)});
+  if(ptr&&(ptr.dx||ptr.dy)){const m=Math.min(1,Math.hypot(ptr.dx,ptr.dy)*14),c=INK[(T*.4|0)%4];splat([ptr.x,ptr.y],[ptr.dx*7,ptr.dy*7],c.map(x=>x*m*.2),.006);ptr.dx=ptr.dy=0}
+  run('curl',C,{v:V.a,t});run('vort',V.b,{v:V.a,c:C,t,dt});V.flip();run('div',X,{v:V.a,t});
+  for(let i=0;i<14;i++){run('prs',Q.b,{p:Q.a,d:X,t});Q.flip()}
+  run('grad',V.b,{p:Q.a,v:V.a,t});V.flip();
+  run('adv',V.b,{v:V.a,s:V.a,dt,k:.55,asp});V.flip();run('adv',D.b,{v:V.a,s:D.a,dt,k:.3,asp});D.flip()};
+ const show=()=>run('show',null,{s:D.a,g:host.matches('.hero')?.66:.5});
+ const size=()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w||(w===W&&Math.abs(h-H)<90))return;const first=!V;W=w;H=h;asp=w/h;cv.width=Math.ceil(w/2);cv.height=Math.ceil(h/2);
+  if(!first)[V,D,Q].forEach(z=>[z.a,z.b].forEach(drop)),[C,X].forEach(drop);
+  const n=(b)=>asp>1?[Math.round(b*asp),b]:[b,Math.round(b/asp)],s=n(96),d=n(256);V=pair(...s);Q=pair(...s);C=tex(...s);X=tex(...s);D=pair(...d);for(let i=0;i<130;i++)step(1/30);show()};
+ const drop=x=>{g.deleteTexture(x.t);g.deleteFramebuffer(x.f)};
+ const loop=n=>{raf=0;if(dead)return;const dt=Math.min(.033,(n-last)/1000);if(dt>.007){last=n;step(dt*.65);show()}go()};
+ const go=()=>{if(!raf&&see&&!dead&&!calm.matches)raf=requestAnimationFrame(loop)};
+ const o=new IntersectionObserver(([e])=>{see=e.isIntersecting;if(see){size();cv.classList.add('on');last=performance.now();go()}},{rootMargin:'60px'});o.observe(cv);
+ const mv=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)/b.width,y=1-(e.clientY-b.top)/b.height;if(ptr){ptr.dx+=(x-ptr.x)*asp;ptr.dy+=y-ptr.y;ptr.x=x;ptr.y=y}else ptr={x,y,dx:0,dy:0}},lv=()=>{ptr=null},rs=()=>{if(see)size()};
+ const lost=e=>{e.preventDefault();dead=true;cv.classList.remove('on')};
+ host.addEventListener('pointermove',mv,{passive:true});host.addEventListener('pointerleave',lv);addEventListener('resize',rs);cv.addEventListener('webglcontextlost',lost);
+ return()=>{dead=true;o.disconnect();cancelAnimationFrame(raf);removeEventListener('resize',rs);cv.removeEventListener('webglcontextlost',lost);g.getExtension('WEBGL_lose_context')?.loseContext()}}
 
 /* нить жемчуга: каждая жемчужина связана с соседней, нить провисает и качается */
 function pearls(cv){

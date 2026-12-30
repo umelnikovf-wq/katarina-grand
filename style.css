@@ -148,9 +148,9 @@ section.way-s{padding-top:270px}
 .mini{display:block;width:100%;height:auto;overflow:visible}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:88px}.duo>div{border-top:1px solid var(--ink);padding-top:22px}.duo h3{margin-bottom:12px}.duo p{margin:0}.duo .btn{margin-top:22px}.duo .gap{margin-top:14px}
 .now.one{grid-template-columns:minmax(0,34em)}.cab>.navlink{display:inline-block;margin-bottom:20px}
-/* волоски на фоне */
-.hero,.way-s,#app footer{position:relative;isolation:isolate}
-.strands{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.6s ease}.strands.on{opacity:1}
+/* жидкий цвет на фоне */
+.hero,.way-s{position:relative;isolation:isolate}
+.liquid{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.6s ease}.liquid.on{opacity:1}
 /* движение */
 :root{--e:cubic-bezier(.19,.8,.22,1)}
 @keyframes rise{from{transform:translateY(112%)}}
