@@ -189,7 +189,7 @@ document.addEventListener('change',e=>{if(e.target.dataset.ch!==undefined){const
 
 /* ---------- движение ---------- */
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
-let io,stopPearls,stopSilk;
+let io,stopPearls,stopStrands;
 function motion(keep){
  io?.disconnect();stopPearls?.();stopPearls=null;
  const els=[...document.querySelectorAll('#app section h2,blockquote,.sign-w,.way li,.price>div,.others li,.own li,.brow')];
@@ -199,7 +199,7 @@ function motion(keep){
   io=new IntersectionObserver(x=>x.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.18});
   els.forEach(e=>io.observe(e))}
  const c=$('#pearls');if(c)stopPearls=pearls(c);
- stopSilk?.();stopSilk=silk(keep);
+ stopStrands?.();stopStrands=strands();
  heroMove()}
 /* обложка: свет идёт за курсором, название и портрет расходятся при прокрутке */
 let hx=0,hy=0,tx=0,ty=0,hr=0;
@@ -211,27 +211,29 @@ const wake=()=>{if(!hr)hr=requestAnimationFrame(heroMove)};
 addEventListener('scroll',wake,{passive:true});
 addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||!$('.hero'))return;tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5;wake()},{passive:true});
 
-/* фон: мягкие складки шёлка. Рисуем крошечную картинку и растягиваем, поэтому страница остаётся лёгкой */
-const SILK={hero:{hi:[222,84,104],lo:[14,2,5],a:.46,b:.62},wine:{hi:[196,62,82],lo:[14,2,5],a:.34,b:.5},ivory:{hi:[255,253,248],lo:[196,174,148],a:.8,b:.3}};
-function silk(keep){
- const old=$('body>.silk');old?.remove();
- const hosts=[...document.querySelectorAll('#app .hero,#app section.s,#app footer')];if(!hosts.length)hosts.push(document.body);
- const L=hosts.map(h=>{const cv=document.createElement('canvas');cv.className='silk'+(keep?' on':'');cv.setAttribute('aria-hidden','true');h.prepend(cv);return{cv,g:cv.getContext('2d'),c:SILK[h.matches('.hero')?'hero':h.matches('.on-wine')?'wine':'ivory'],base:h.matches('.hero')?null:getComputedStyle(h).backgroundColor.match(/\d+/g).map(Number),see:false,w:0,h:0}});
- let raf=0,last=0;
- const size=l=>{const w=Math.max(8,Math.ceil(l.cv.clientWidth/12)),h=Math.max(8,Math.ceil(l.cv.clientHeight/12));if(w===l.w&&h===l.h)return;l.w=l.cv.width=w;l.h=l.cv.height=h;l.im=l.g.createImageData(w,h)};
- const paint=(l,T)=>{size(l);const{w,h,im,c,base:B}=l,d=im.data,k=12/Math.min(520,Math.max(300,innerWidth*.42));let i=0;
-  for(let j=0;j<h;j++){const y=j*k;for(let q=0;q<w;q++,i+=4){const x=q*k,
-   f=Math.sin(x*1.5+y*1.9+1.5*Math.sin(x*.8-y*.55+T*.23)+.8*Math.sin(y*1.2-T*.17)+T*.19),
-   m=.62+.38*Math.sin(x*.6-y*.45-T*.13),up=f>0,v=Math.abs(f),s=up?v*v*v*c.a*m:v*v*c.b*m*.6,o=up?c.hi:c.lo;
-   if(B){for(let z=0;z<3;z++)d[i+z]=B[z]+(o[z]-B[z])*s;d[i+3]=255}else{d[i]=o[0];d[i+1]=o[1];d[i+2]=o[2];d[i+3]=s*255}}}
-  l.g.putImageData(im,0,0)};
- const time=()=>calm.matches?9:performance.now()/1000+9;
- const loop=n=>{raf=0;if(n-last>31){last=n;L.forEach(l=>l.see&&paint(l,time()))}go()};
+/* фон тёмных блоков: поле тонких волосков, как в брови. По нему проходит волна, волоски отклоняются от курсора */
+function strands(){
+ const L=[...document.querySelectorAll('#app .hero,#app .way-s,#app footer')].map(h=>{const cv=document.createElement('canvas');cv.className='strands';cv.setAttribute('aria-hidden','true');h.prepend(cv);return{cv,g:cv.getContext('2d'),see:false,w:0,h:0,k:h.matches('.hero')?.1:.055}});
+ if(!L.length)return()=>{};
+ const dpr=Math.min(devicePixelRatio||1,2),N=7;let raf=0,last=0,px=-999,py=-999,ex=-999,ey=-999,pow=0,to=0;
+ const paint=(l,T)=>{const w=l.cv.clientWidth,h=l.cv.clientHeight,g=l.g;if(w!==l.w||h!==l.h){l.w=w;l.h=h;l.cv.width=w*dpr;l.cv.height=h*dpr}
+  const b=l.cv.getBoundingClientRect(),mx=ex-b.left,my=ey-b.top,st=w<700?22:27,B=Array.from({length:N},()=>new Path2D());
+  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);g.lineCap='round';g.lineWidth=1;
+  for(let r=0,y=st/2;y<h+st;y+=st*.8,r++)for(let x=(r%2)*st/2;x<w+st;x+=st){
+   const u=x/w,wave=Math.sin(x*.0042+y*.0031-T*.55+Math.sin(y*.004+T*.2)),v=.5+.5*wave;
+   let an=-1.15+u*1.25+wave*.3+Math.sin(x*.009-y*.006+T*.3)*.12,al=.12+.88*v*v*v;
+   const dx=x-mx,dy=y-my,d=Math.hypot(dx,dy);if(d<230&&pow>.01){const f=(1-d/230)**2*pow;let q=Math.atan2(dy,dx)-an;q=Math.atan2(Math.sin(q),Math.cos(q));an+=q*f;al=Math.min(1,al+f*.7)}
+   const len=st*(.5+.42*v),c=Math.cos(an)*len,s=Math.sin(an)*len,p=B[Math.min(N-1,al*N|0)];
+   p.moveTo(x-c/2,y-s/2);p.quadraticCurveTo(x+s*.14,y-c*.14,x+c/2,y+s/2)}
+  B.forEach((p,k)=>{g.strokeStyle=`rgba(226,128,136,${(.07+k*l.k).toFixed(3)})`;g.stroke(p)})};
+ const time=()=>calm.matches?4:performance.now()/1000;
+ const loop=n=>{raf=0;if(n-last>15){last=n;ex+=(px-ex)*.09;ey+=(py-ey)*.09;pow+=(to-pow)*.05;L.forEach(l=>l.see&&paint(l,time()))}go()};
  const go=()=>{if(!raf&&!calm.matches&&L.some(l=>l.see))raf=requestAnimationFrame(loop)};
- const o=new IntersectionObserver(x=>{x.forEach(e=>{const l=L.find(l=>l.cv===e.target);l.see=e.isIntersecting;if(l.see){paint(l,time());l.cv.classList.add('on')}});go()},{rootMargin:'80px'});
+ const o=new IntersectionObserver(x=>{x.forEach(e=>{const l=L.find(l=>l.cv===e.target);l.see=e.isIntersecting;if(l.see){paint(l,time());l.cv.classList.add('on')}});go()});
  L.forEach(l=>o.observe(l.cv));
- const rs=()=>L.forEach(l=>l.see&&paint(l,time()));addEventListener('resize',rs);
- return()=>{o.disconnect();cancelAnimationFrame(raf);L.forEach(l=>l.see=false);removeEventListener('resize',rs)}}
+ const mv=e=>{if(e.pointerType!=='mouse')return;px=e.clientX;py=e.clientY;if(pow<.02){ex=px;ey=py}to=1},lv=()=>{to=0},rs=()=>L.forEach(l=>l.see&&paint(l,time()));
+ addEventListener('pointermove',mv,{passive:true});document.documentElement.addEventListener('pointerleave',lv);addEventListener('resize',rs);
+ return()=>{o.disconnect();cancelAnimationFrame(raf);L.forEach(l=>l.see=false);removeEventListener('pointermove',mv);document.documentElement.removeEventListener('pointerleave',lv);removeEventListener('resize',rs)}}
 
 /* нить жемчуга: каждая жемчужина связана с соседней, нить провисает и качается */
 function pearls(cv){
